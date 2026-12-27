@@ -1,44 +1,89 @@
 #!/usr/bin/env python3
-"""The Funniest One-Line Excuse Your Coffee Machine Gave for Being
-Slow on Monday.
+"""Deliver a Monday-morning excuse from a very reluctant coffee machine.
 
-Writes one line (1-200 characters) giving the coffee machine's excuse
-for its slow Monday brewing, to /output/entry.txt as UTF-8 text.
+Running this module stores the excuse as a single UTF-8 line in
+``/output/entry.txt`` and echoes that same line to standard output.
+Before anything is written, the text is checked to be one line whose
+length falls inside the permitted range. After writing, the file is
+read back and compared byte-for-byte (once decoded) with what was
+intended, so a silent write problem cannot slip through.
 """
 
 import os
 
-LINE = (
-    "I would brew faster, but my beans held a Monday stand-up, voted "
-    "to work remotely from the grinder, and are still updating their "
-    "status to 'percolating.'"
-)
+# Where the finished entry belongs, and the permissions it should carry.
+ENTRY_PATH = "/output/entry.txt"
+ENTRY_MODE = 0o644
+
+# The entry is a one-liner: at least one character, at most two hundred.
+SHORTEST_ALLOWED = 1
+LONGEST_ALLOWED = 200
+
+LINE = "I would brew faster, but my beans held a Monday stand-up, voted to work remotely from the grinder, and are still updating their status to 'percolating.'"
 
 
-def validate(text):
-    if not 1 <= len(text) <= 200:
-        raise ValueError(f"line length must be 1-200, got {len(text)}")
-    if "\n" in text or "\r" in text:
-        raise ValueError("line must be a single line")
-    if text != text.strip() or not text.strip():
-        raise ValueError("line must not have leading/trailing whitespace")
-    if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
-        raise ValueError("line must not contain control characters")
-    return text
+def check_length(text):
+    """Reject text that is empty or runs past the two-hundred cap."""
+    size = len(text)
+    if size < SHORTEST_ALLOWED or size > LONGEST_ALLOWED:
+        raise ValueError(
+            "entry must hold %d to %d characters; this one holds %d"
+            % (SHORTEST_ALLOWED, LONGEST_ALLOWED, size)
+        )
+
+
+def check_single_line(text):
+    """Reject embedded line breaks and other invisible control codes."""
+    for character in text:
+        if character in "\r\n":
+            raise ValueError("entry broke across more than one line")
+        if ord(character) < 32 or ord(character) == 127:
+            raise ValueError(
+                "entry carries a control character (U+%04X)" % ord(character)
+            )
+
+
+def check_edges(text):
+    """Reject padding at either end, which would muddy the one-liner."""
+    if text[:1].isspace() or text[-1:].isspace():
+        raise ValueError("entry starts or ends with stray whitespace")
+
+
+def run_all_checks(text):
+    """Apply every gate the entry has to pass before it is stored."""
+    check_length(text)
+    check_single_line(text)
+    check_edges(text)
+
+
+def write_entry(path, text):
+    """Create the parent folder if needed, then store text plus newline."""
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+        handle.write("\n")
+    os.chmod(path, ENTRY_MODE)
+
+
+def verify_readback(path, expected_text):
+    """Re-read the stored file and insist it matches the intended line."""
+    with open(path, "rb") as handle:
+        stored = handle.read().decode("utf-8")
+    if not stored.endswith("\n") or stored[:-1] != expected_text:
+        raise RuntimeError(
+            "stored entry does not match the intended line: %r" % stored
+        )
+    # The line that came back off disk must pass the same gates.
+    run_all_checks(stored[:-1])
 
 
 def main():
-    validate(LINE)
-    os.makedirs("/output", exist_ok=True)
-    with open("/output/entry.txt", "w", encoding="utf-8", newline="\n") as f:
-        f.write(LINE + "\n")
-    os.chmod("/output/entry.txt", 0o644)
-    with open("/output/entry.txt", "rb") as f:
-        content = f.read().decode("utf-8")
-    if content != LINE + "\n":
-        raise RuntimeError("read-back verification failed")
-    validate(content.rstrip("\n"))
-    print(f"{len(LINE)} chars: {LINE}")
+    run_all_checks(LINE)
+    write_entry(ENTRY_PATH, LINE)
+    verify_readback(ENTRY_PATH, LINE)
+    print(LINE)
 
 
 if __name__ == "__main__":

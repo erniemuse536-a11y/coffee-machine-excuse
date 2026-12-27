@@ -51,6 +51,12 @@ def check_edges(text):
 
 def run_all_checks(text):
     """Apply every gate the entry has to pass before it is stored."""
+    if not isinstance(text, str):
+        raise TypeError(
+            "entry must arrive as plain text, not %s" % type(text).__name__
+        )
+    if "\t" in text:
+        raise ValueError("entry sneaks in a tab where a space belongs")
     check_length(text)
     check_single_line(text)
     check_edges(text)

@@ -9,8 +9,9 @@ for its slow Monday brewing, to /output/entry.txt as UTF-8 text.
 import os
 
 LINE = (
-    "I would brew faster, but my beans are in a Monday meeting and "
-    "nobody has agreed on when the coffee is actually due."
+    "I would brew faster, but my beans held a Monday stand-up, voted "
+    "to work remotely from the grinder, and are still updating their "
+    "status to 'percolating.'"
 )
 
 
